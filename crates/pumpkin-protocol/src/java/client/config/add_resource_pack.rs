@@ -1,20 +1,26 @@
 use pumpkin_util::text::TextComponent;
 
-use pumpkin_macros::java_packet;
-
-use pumpkin_data::packet::clientbound::config::RESOURCE_PACK_PUSH;
-
 use crate::ClientPacket;
+use crate::packet::MultiVersionJavaPacket;
 use crate::ser::NetworkWriteExt;
 use pumpkin_util::version::JavaMinecraftVersion;
 
-#[java_packet(RESOURCE_PACK_PUSH)]
 pub struct CConfigAddResourcePack<'a> {
     pub uuid: &'a uuid::Uuid,
     pub url: &'a str,
-    pub hash: &'a str, // max 40
+    pub hash: &'a str,
     pub forced: bool,
     pub prompt_message: Option<TextComponent>,
+}
+
+impl MultiVersionJavaPacket for CConfigAddResourcePack<'_> {
+    fn to_id(version: JavaMinecraftVersion) -> i32 {
+        if version >= JavaMinecraftVersion::V_1_20_5 {
+            9
+        } else {
+            7
+        }
+    }
 }
 
 impl<'a> CConfigAddResourcePack<'a> {

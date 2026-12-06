@@ -1,5 +1,5 @@
 use pumpkin_data::{
-    packet::{CURRENT_MC_VERSION, LOWEST_SUPPORTED_MC_VERSION},
+    packet::CURRENT_MC_VERSION,
     translation,
 };
 use pumpkin_protocol::{ConnectionState, java::server::handshake::SHandShake};
@@ -31,7 +31,7 @@ impl PendingConnection {
         }
         if self.connection_state.load() != ConnectionState::Status {
             let protocol = version;
-            if protocol < LOWEST_SUPPORTED_MC_VERSION.protocol_version() as u32 {
+            if protocol < 4 {
                 self.kick(TextComponent::translate_cross(
                     translation::java::MULTIPLAYER_DISCONNECT_OUTDATED_CLIENT,
                     translation::bedrock::DISCONNECTIONSCREEN_OUTDATEDCLIENT,

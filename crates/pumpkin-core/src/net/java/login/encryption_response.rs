@@ -165,6 +165,11 @@ impl PendingConnection {
         );
         self.send_packet_now(&packet).await;
         self.login_success_sent = true;
+        if !self.version.load().supports_configuration_state() {
+            let config = self.config.clone().unwrap_or_default();
+            self.connection_state.store(ConnectionState::Play);
+            return Some(PacketHandlerResult::ReadyToPlay(profile.clone(), config));
+        }
         None
     }
 

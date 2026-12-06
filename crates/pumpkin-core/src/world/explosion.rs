@@ -352,8 +352,7 @@ impl Explosion {
         map
     }
 
-    fn damage_entities(&self, world: &Arc<World>) {
-        // Explosion is too small
+    pub(crate) fn damage_entities(&self, world: &Arc<World>) {
         if self.power < 1.0e-5 {
             return;
         }

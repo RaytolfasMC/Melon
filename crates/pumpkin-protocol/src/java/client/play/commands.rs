@@ -377,6 +377,15 @@ impl ArgumentType {
         version: &JavaMinecraftVersion,
     ) -> Result<(), WritingError> {
         if *version >= JavaMinecraftVersion::V_1_19 {
+            if *version < JavaMinecraftVersion::V_26_2 {
+                match self {
+                    Self::Dialog | Self::Feature | Self::SwingAnimation | Self::SlotSource => {
+                        write.write_var_int(&5.into())?;
+                        return write.write_var_int(&0.into());
+                    }
+                    _ => {}
+                }
+            }
             let id = self.to_id(version);
             write.write_var_int(&(id).into())?;
             if id == 5 {

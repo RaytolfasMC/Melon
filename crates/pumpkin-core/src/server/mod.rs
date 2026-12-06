@@ -300,7 +300,7 @@ impl Server {
                 .build()
                 .map_err(|e| WorldInfoError::IoError(std::io::Error::other(e)))?,
         );
-        let compute_threads = (cpus / 2).clamp(2, 8);
+        let compute_threads = (cpus / 2).max(1).min(8);
         let compute_pool = Arc::new(
             rayon::ThreadPoolBuilder::new()
                 .num_threads(compute_threads)

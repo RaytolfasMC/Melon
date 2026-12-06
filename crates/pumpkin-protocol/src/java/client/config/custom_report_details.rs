@@ -1,14 +1,23 @@
-use pumpkin_data::packet::clientbound::config::CUSTOM_REPORT_DETAILS;
-use pumpkin_macros::java_packet;
-
 use crate::ClientPacket;
 use crate::codec::var_int::VarInt;
+use crate::packet::MultiVersionJavaPacket;
 use crate::ser::NetworkWriteExt;
 use pumpkin_util::version::JavaMinecraftVersion;
 
-#[java_packet(CUSTOM_REPORT_DETAILS)]
 pub struct CConfigCustomReportDetails<'a> {
     pub details: &'a [(&'a str, &'a str)],
+}
+
+impl MultiVersionJavaPacket for CConfigCustomReportDetails<'_> {
+    fn to_id(version: JavaMinecraftVersion) -> i32 {
+        if version >= JavaMinecraftVersion::V_26_3 {
+            16
+        } else if version >= JavaMinecraftVersion::V_1_20_5 {
+            15
+        } else {
+            -1
+        }
+    }
 }
 
 impl<'a> CConfigCustomReportDetails<'a> {

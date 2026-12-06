@@ -355,17 +355,18 @@ impl JavaClient {
         }
 
         let (tx, rx) = oneshot::channel();
+        let client_version = self.version.load();
         server.compute_pool.spawn(move || {
             let mut serialized = Vec::with_capacity(valid_chunks.len());
             for chunk in valid_chunks {
                 let mut buf = Vec::with_capacity(32 * 1024);
-                if let Err(err) = buf.write_var_int(&VarInt(CChunkData::to_id(CURRENT_MC_VERSION)))
+                if let Err(err) = buf.write_var_int(&VarInt(CChunkData::to_id(client_version)))
                 {
                     error!("Failed to write chunk data id: {err:?}");
                     continue;
                 }
                 if let Err(err) =
-                    CChunkData(&chunk).write_packet_data(&mut buf, &CURRENT_MC_VERSION)
+                    CChunkData(&chunk).write_packet_data(&mut buf, &client_version)
                 {
                     error!("Failed to write chunk data: {err:?}");
                     continue;
@@ -383,15 +384,19 @@ impl JavaClient {
             return;
         }
 
-        self.send_packet(&CChunkBatchStart).await;
+        let supports_batch = client_version >= JavaMinecraftVersion::V_1_20_2;
+        if supports_batch {
+            self.send_packet(&CChunkBatchStart).await;
+        }
 
-        // One FIFO per connection: batch start/data/end stay in enqueue order.
         for chunk_data in serialized {
             self.send_packet_now_data(chunk_data).await;
         }
 
-        self.send_packet(&CChunkBatchEnd::new(sent_count as u16))
-            .await;
+        if supports_batch {
+            self.send_packet(&CChunkBatchEnd::new(sent_count as u16))
+                .await;
+        }
     }
 
     pub async fn enqueue_packet(&self, packet_data: Bytes) {
@@ -659,7 +664,7 @@ impl JavaClient {
     }
 
     pub fn serialize_packet<P: ClientPacket>(&self, packet: &P) -> Result<Bytes, WritingError> {
-        Self::serialize_packet_for_version(packet, CURRENT_MC_VERSION)
+        Self::serialize_packet_for_version(packet, self.version.load())
     }
 
     pub fn try_send_packet<P: ClientPacket>(&self, packet: &P) {
@@ -685,7 +690,7 @@ impl JavaClient {
         packet: &P,
         write: impl Write,
     ) -> Result<(), WritingError> {
-        Self::write_packet_for_version(packet, CURRENT_MC_VERSION, write)
+        Self::write_packet_for_version(packet, self.version.load(), write)
     }
 
     /// Handles an incoming packet, routing it to the appropriate handler based on the current connection state.
@@ -751,8 +756,7 @@ impl JavaClient {
         server: &Arc<Server>,
         packet: &RawPacket,
     ) -> Result<(), Box<dyn PumpkinError>> {
-        // The multiversion plugin has converted older clients' packets to 26.3 by now.
-        let version = CURRENT_MC_VERSION;
+        let version = self.version.load();
 
         let event_payload;
         let (packet_id, mut payload) = if server

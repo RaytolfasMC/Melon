@@ -3,16 +3,24 @@ use std::io::Write;
 use crate::{ClientPacket, WritingError, ser::NetworkWriteExt};
 
 use crate::codec::var_int::VarInt;
-use pumpkin_data::{
-    packet::clientbound::config::UPDATE_TAGS,
-    tag::{RegistryKey, get_registry_key_tags},
-};
-use pumpkin_macros::java_packet;
+use crate::packet::MultiVersionJavaPacket;
+use pumpkin_data::tag::{RegistryKey, get_registry_key_tags};
 use pumpkin_util::version::JavaMinecraftVersion;
 
-#[java_packet(UPDATE_TAGS)]
 pub struct CUpdateTags<'a> {
     pub tags: &'a [pumpkin_data::tag::RegistryKey],
+}
+
+impl MultiVersionJavaPacket for CUpdateTags<'_> {
+    fn to_id(version: JavaMinecraftVersion) -> i32 {
+        if version >= JavaMinecraftVersion::V_26_3 {
+            14
+        } else if version >= JavaMinecraftVersion::V_1_20_5 {
+            13
+        } else {
+            9
+        }
+    }
 }
 
 impl<'a> CUpdateTags<'a> {

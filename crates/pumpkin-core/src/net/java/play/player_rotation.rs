@@ -12,6 +12,10 @@ impl JavaClient {
         if !player.has_client_loaded() {
             return;
         }
+        if !rotation.yaw.is_finite() || !rotation.pitch.is_finite() {
+            self.try_kick(&TextComponent::text("Invalid player rotation"));
+            return;
+        }
         self.received_movement_this_tick
             .store(true, Ordering::Relaxed);
         player.apply_client_move(

@@ -3985,7 +3985,7 @@ impl World {
 
         if let crate::net::ClientPlatform::Java(java_client) = player.client.as_ref()
             && server.advanced_config.recipe.send_recipes
-            && java_client.version.load() >= JavaMinecraftVersion::V_1_21_2
+            && java_client.version.load() >= JavaMinecraftVersion::V_26_2
         {
             let settings_packet = CRecipeBookSettings::default_closed();
             if let Ok(data) = java_client.serialize_packet(&settings_packet) {
@@ -4103,18 +4103,53 @@ impl World {
         interaction: ExplosionInteraction,
         damage_calculator: Option<Arc<dyn ExplosionDamageCalculator>>,
     ) {
-        let block_interaction = self.get_block_interaction(interaction);
+        let count = self.tnt_exploded_this_tick.load(std::sync::atomic::Ordering::Relaxed);
+        let block_interaction = if count > 6 && matches!(interaction, ExplosionInteraction::Tnt | ExplosionInteraction::Block) {
+            BlockInteraction::Keep
+        } else {
+            self.get_block_interaction(interaction)
+        };
         let mut explosion = Explosion::new(power, position, block_interaction);
         if let Some(calc) = damage_calculator {
             explosion = explosion.with_damage_calculator(calc);
         }
-        self.run_explosion(&explosion, position, power);
+        if count >= 24 && matches!(interaction, ExplosionInteraction::Tnt | ExplosionInteraction::Block) {
+            explosion.damage_entities(self);
+        } else {
+            self.run_explosion(&explosion, position, power);
+        }
     }
 
     pub fn explode_tnt_minecart(self: &Arc<Self>, position: Vector3<f64>, power: f32) {
-        let block_interaction = self.get_block_interaction(ExplosionInteraction::Tnt);
+        let count = self.tnt_exploded_this_tick.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let block_interaction = if count > 6 {
+            BlockInteraction::Keep
+        } else {
+            self.get_block_interaction(ExplosionInteraction::Tnt)
+        };
         let explosion = Explosion::new(power, position, block_interaction).preserving_rails();
-        self.run_explosion(&explosion, position, power);
+        if count < 24 {
+            self.run_explosion(&explosion, position, power);
+        } else {
+            explosion.damage_entities(self);
+        }
+    }
+
+    pub fn explode_wind_charge(
+        self: &Arc<Self>,
+        position: Vector3<f64>,
+        power: f32,
+        damage_calculator: Arc<dyn ExplosionDamageCalculator>,
+    ) {
+        let block_interaction = self.get_block_interaction(ExplosionInteraction::Trigger);
+        let explosion = Explosion::new(power, position, block_interaction).with_damage_calculator(damage_calculator);
+        let particle = if power < 2.0 {
+            Particle::GustEmitterSmall
+        } else {
+            Particle::GustEmitterLarge
+        };
+        let sound = Sound::EntityWindChargeWindBurst;
+        self.run_explosion_with_effects(&explosion, position, power, Some(particle), Some(sound));
     }
 
     #[must_use]
@@ -4148,7 +4183,14 @@ impl World {
         }
     }
 
-    fn run_explosion(self: &Arc<Self>, explosion: &Explosion, position: Vector3<f64>, power: f32) {
+    pub fn run_explosion_with_effects(
+        self: &Arc<Self>,
+        explosion: &Explosion,
+        position: Vector3<f64>,
+        power: f32,
+        custom_particle: Option<Particle>,
+        custom_sound: Option<Sound>,
+    ) {
         let mut event = crate::plugin::api::events::entity::entity_explode::EntityExplodeEvent::new(
             0, position, power,
         );
@@ -4160,12 +4202,18 @@ impl World {
         }
 
         let block_count = explosion.explode(self);
-        let particle = if power < 2.0 {
-            Particle::Explosion
-        } else {
-            Particle::ExplosionEmitter
-        };
-        let sound = IdOr::<SoundEvent>::Id(Sound::EntityGenericExplode as u16);
+        let particle = custom_particle.unwrap_or_else(|| {
+            if power < 2.0 {
+                Particle::Explosion
+            } else {
+                Particle::ExplosionEmitter
+            }
+        });
+        let chosen_sound = custom_sound.unwrap_or(Sound::EntityGenericExplode);
+        let sound = IdOr::<SoundEvent>::Value(SoundEvent {
+            sound_name: format!("minecraft:{}", chosen_sound.to_name()),
+            range: None,
+        });
         for player in self.players.load().iter() {
             if player.position().squared_distance_to_vec(&position) > 4096.0 {
                 continue;
@@ -4179,6 +4227,10 @@ impl World {
                 sound.clone(),
             ));
         }
+    }
+
+    fn run_explosion(self: &Arc<Self>, explosion: &Explosion, position: Vector3<f64>, power: f32) {
+        self.run_explosion_with_effects(explosion, position, power, None, None);
     }
 
     pub(crate) fn despawn_dead_java_player_for_bedrock(&self, subject: &Entity) {

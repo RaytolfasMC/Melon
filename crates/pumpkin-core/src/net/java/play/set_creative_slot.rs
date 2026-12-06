@@ -12,9 +12,10 @@ impl JavaClient {
         }
         let is_negative = packet.slot < 0;
         let valid_slot = packet.slot >= 1 && packet.slot as usize <= 45;
+        let client_version = self.version.load();
         let item_stack = packet
             .clicked_item
-            .to_stack_for_version(&pumpkin_data::packet::CURRENT_MC_VERSION);
+            .to_stack_for_version(&client_version);
         let mut creative_event =
             crate::plugin::api::events::inventory::inventory_creative::InventoryCreativeEvent::new(
                 player.clone(),

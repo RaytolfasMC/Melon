@@ -5,7 +5,6 @@ use std::num::NonZero;
 use std::sync::{Arc, Weak};
 
 use crate::net::java::chunk_data::CChunkData;
-use pumpkin_data::packet::CURRENT_MC_VERSION;
 use pumpkin_protocol::codec::var_int::VarInt;
 use pumpkin_protocol::java::client::play::{CChunkBatchEnd, CChunkBatchStart, CUnloadChunk};
 use pumpkin_protocol::ser::NetworkWriteExt;
@@ -38,7 +37,6 @@ pub struct DispatchedChunk {
 pub struct PreparedBatch {
     pub chunks: Vec<PreparedChunk>,
     pub epoch_snapshot: u32,
-    /// Client protocol, only for batch flow -> chunks are always encoded as `CURRENT_MC_VERSION`.
     pub target_version: JavaMinecraftVersion,
 }
 
@@ -276,6 +274,7 @@ impl ChunkSender {
         cache: &mut FxHashMap<Vector2<i32>, EncodedChunk>,
     ) -> Vec<EncodedChunk> {
         let cached_map = &*cache;
+        let version = batch.target_version;
 
         let encoded_results: Vec<Option<EncodedChunk>> = batch
             .chunks
@@ -291,13 +290,13 @@ impl ChunkSender {
                 let chunk = &candidate.chunk;
                 let mut chunk_buf = Vec::with_capacity(32 * 1024);
                 if chunk_buf
-                    .write_var_int(&VarInt(CChunkData::to_id(CURRENT_MC_VERSION)))
+                    .write_var_int(&VarInt(CChunkData::to_id(version)))
                     .is_err()
                 {
                     return None;
                 }
                 if CChunkData(chunk)
-                    .write_packet_data(&mut chunk_buf, &CURRENT_MC_VERSION)
+                    .write_packet_data(&mut chunk_buf, &version)
                     .is_err()
                 {
                     return None;

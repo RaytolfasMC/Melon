@@ -1,13 +1,20 @@
-use pumpkin_data::packet::clientbound::config::RESOURCE_PACK_POP;
-use pumpkin_macros::java_packet;
-
 use crate::ClientPacket;
+use crate::packet::MultiVersionJavaPacket;
 use crate::ser::NetworkWriteExt;
 use pumpkin_util::version::JavaMinecraftVersion;
 
-#[java_packet(RESOURCE_PACK_POP)]
 pub struct CConfigRemoveResourcePack<'a> {
     pub uuid: Option<&'a uuid::Uuid>,
+}
+
+impl MultiVersionJavaPacket for CConfigRemoveResourcePack<'_> {
+    fn to_id(version: JavaMinecraftVersion) -> i32 {
+        if version >= JavaMinecraftVersion::V_1_20_5 {
+            8
+        } else {
+            6
+        }
+    }
 }
 
 impl<'a> CConfigRemoveResourcePack<'a> {

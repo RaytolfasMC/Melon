@@ -12,7 +12,16 @@ impl JavaClient {
         if !player.has_client_loaded() {
             return;
         }
-        // A movement packet was received this tick — tracked for SClientTickEnd zeroing.
+        if !packet.position.x.is_finite()
+            || !packet.position.y.is_finite()
+            || !packet.position.z.is_finite()
+            || packet.position.x.abs() > 3.0e7
+            || packet.position.z.abs() > 3.0e7
+            || packet.position.y.abs() > 2.0e4
+        {
+            self.try_kick(&TextComponent::text("Invalid player movement"));
+            return;
+        }
         self.received_movement_this_tick
             .store(true, Ordering::Relaxed);
         player.apply_client_move(
@@ -35,6 +44,18 @@ impl JavaClient {
         packet: &SPlayerPositionRotation,
     ) {
         if !player.has_client_loaded() {
+            return;
+        }
+        if !packet.position.x.is_finite()
+            || !packet.position.y.is_finite()
+            || !packet.position.z.is_finite()
+            || !packet.yaw.is_finite()
+            || !packet.pitch.is_finite()
+            || packet.position.x.abs() > 3.0e7
+            || packet.position.z.abs() > 3.0e7
+            || packet.position.y.abs() > 2.0e4
+        {
+            self.try_kick(&TextComponent::text("Invalid player movement"));
             return;
         }
         self.received_movement_this_tick

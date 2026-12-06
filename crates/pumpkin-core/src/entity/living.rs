@@ -4171,27 +4171,24 @@ impl EntityBase for LivingEntity {
             }
         }
 
-        if caller.get_player().is_none() {
-            let remaining_use_ticks = self.item_use_time.load(Ordering::Relaxed);
-            if remaining_use_ticks > 0 {
-                let item_in_use = self
-                    .item_in_use
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .clone();
-                if let Some(item) = item_in_use
-                    && item
-                        .get_data_component::<ConsumableImpl>()
-                        .is_some_and(|consumable| {
-                            consumable.should_emit_particles_and_sounds(remaining_use_ticks)
-                        })
-                {
-                    self.play_consume_sound(caller, &item);
-                }
+        let remaining_use_ticks = self.item_use_time.load(Ordering::Relaxed);
+        if remaining_use_ticks > 0 {
+            let item_in_use = self
+                .item_in_use
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone();
+            if let Some(item) = item_in_use
+                && item
+                    .get_data_component::<ConsumableImpl>()
+                    .is_some_and(|consumable| {
+                        consumable.should_emit_particles_and_sounds(remaining_use_ticks)
+                    })
+            {
+                self.play_consume_sound(caller, &item);
             }
         }
 
-        // Current active item
         if self.item_use_time.load(Ordering::Relaxed) > 0
             && self.item_use_time.fetch_sub(1, Ordering::Relaxed) <= 1
         {
@@ -4201,23 +4198,26 @@ impl EntityBase for LivingEntity {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .clone();
             if let Some(item) = item_in_use.as_ref() {
-                // Consume item
                 if let Some(food) = item.get_data_component::<FoodImpl>()
                     && let Some(player) = caller.get_player()
                 {
                     player
                         .hunger_manager
                         .eat(player, food.nutrition as u8, food.saturation);
-                    self.entity.world.load().play_bedrock_level_sound(
+                    let world = self.entity.world.load();
+                    world.play_bedrock_level_sound(
                         "burp",
                         &self.entity.pos.load(),
                         -1,
                     );
+                    world.play_sound(
+                        Sound::EntityPlayerBurp,
+                        SoundCategory::Players,
+                        &self.entity.pos.load(),
+                    );
                 }
 
-                if caller.get_player().is_none()
-                    && item.get_data_component::<ConsumableImpl>().is_some()
-                {
+                if item.get_data_component::<ConsumableImpl>().is_some() {
                     self.play_consume_sound(caller, item);
                 }
                 self.apply_consumable_effects(caller, item);

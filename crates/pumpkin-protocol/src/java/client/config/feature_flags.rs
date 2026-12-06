@@ -1,12 +1,23 @@
-use pumpkin_data::packet::clientbound::config::UPDATE_ENABLED_FEATURES;
-use pumpkin_macros::java_packet;
+use crate::packet::MultiVersionJavaPacket;
+use crate::{ClientPacket, ser::NetworkWriteExt};
 use pumpkin_util::version::JavaMinecraftVersion;
 
-use crate::{ClientPacket, ser::NetworkWriteExt};
-
-#[java_packet(UPDATE_ENABLED_FEATURES)]
 pub struct CFeatureFlags<'a> {
     pub features: &'a [&'a str],
+}
+
+impl MultiVersionJavaPacket for CFeatureFlags<'_> {
+    fn to_id(version: JavaMinecraftVersion) -> i32 {
+        if version >= JavaMinecraftVersion::V_26_3 {
+            13
+        } else if version >= JavaMinecraftVersion::V_1_20_5 {
+            12
+        } else if version >= JavaMinecraftVersion::V_1_20_2 {
+            8
+        } else {
+            -1
+        }
+    }
 }
 
 pub type CUpdateEnabledFeatures<'a> = CFeatureFlags<'a>;
